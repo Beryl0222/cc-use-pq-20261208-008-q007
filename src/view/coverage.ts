@@ -1,4 +1,4 @@
-import type { Edition, SampleEvidence } from '../state/ledger.js';
+import type { Edition, ResolvedSample, SampleEvidence } from '../state/ledger.js';
 
 export type Status = 'empty' | 'unknown' | 'clear' | 'drift' | 'disputed';
 
@@ -17,6 +17,12 @@ export interface Sector {
 
 type Marker = { at: number; start: boolean; item: SampleEvidence };
 
+// 已提交批次优先使用换算后的绝对坐标，未提交的暂存样本回退到原始坐标。
+export function rangeOf(item: SampleEvidence, resolved?: ResolvedSample): { from: number; to: number } {
+  if (resolved) return { from: resolved.from, to: resolved.to };
+  return { from: item.sample.from ?? 0, to: item.sample.to ?? 0 };
+}
+
 function same(a: Span, b: Span): boolean {
   return a.state === b.state && a.support.length === b.support.length &&
     a.support.every((key, i) => key === b.support[i]);
@@ -33,11 +39,13 @@ function state(open: Map<string, SampleEvidence>): Status {
   return drift && clear ? 'disputed' : drift ? 'drift' : clear ? 'clear' : 'unknown';
 }
 
-function markers(items: SampleEvidence[], queryFrom?: number, queryTo?: number): Marker[] {
+function markers(items: SampleEvidence[], resolved: Map<SampleEvidence, ResolvedSample>,
+  queryFrom?: number, queryTo?: number): Marker[] {
   const all: Marker[] = [];
   for (const item of items) {
-    const left = Math.max(queryFrom ?? item.sample.from, item.sample.from);
-    const right = Math.min(queryTo ?? item.sample.to, item.sample.to);
+    const span = rangeOf(item, resolved.get(item));
+    const left = Math.max(queryFrom ?? span.from, span.from);
+    const right = Math.min(queryTo ?? span.to, span.to);
     if (left < right) {
       all.push({ at: left, start: true, item }, { at: right, start: false, item });
     }
@@ -45,8 +53,9 @@ function markers(items: SampleEvidence[], queryFrom?: number, queryTo?: number):
   return all.sort((a, b) => a.at - b.at || Number(a.start) - Number(b.start));
 }
 
-function cover(items: SampleEvidence[], from?: number, to?: number): Span[] {
-  const events = markers(items, from, to);
+function cover(items: SampleEvidence[], resolved: Map<SampleEvidence, ResolvedSample>,
+  from?: number, to?: number): Span[] {
+  const events = markers(items, resolved, from, to);
   const active = new Map<string, SampleEvidence>();
   const spans: Span[] = [];
   let last = from ?? events[0]?.at ?? 0;
@@ -70,6 +79,8 @@ function cover(items: SampleEvidence[], from?: number, to?: number): Span[] {
 
 export function summarize(edition: Edition, request?: { sector: string; from: number; to: number }) {
   const groups = new Map<string, SampleEvidence[]>();
+  const resolved = new Map<SampleEvidence, ResolvedSample>();
+  edition.resolved.forEach((row, index) => resolved.set(edition.samples[index], row));
   if (request) groups.set(request.sector, []);
   for (const item of edition.samples) {
     const name = item.sample.sector;
@@ -80,7 +91,7 @@ export function summarize(edition: Edition, request?: { sector: string; from: nu
   }
   const sectors: Sector[] = [];
   for (const name of [...groups.keys()].sort()) {
-    const spans = cover(groups.get(name)!, request?.from, request?.to);
+    const spans = cover(groups.get(name)!, resolved, request?.from, request?.to);
     const lengths = { empty: 0, unknown: 0, clear: 0, drift: 0, disputed: 0 };
     for (const span of spans) lengths[span.state] += span.to - span.from;
     sectors.push({ sector: name, spans, lengths });
@@ -104,9 +115,16 @@ export function changes(previous: Edition, next: Edition) {
   }
   const names = new Set([...previous.samples, ...next.samples].map(row => row.sample.sector));
   const differences = [];
+  const resolveMap = (edition: Edition) => {
+    const map = new Map<SampleEvidence, ResolvedSample>();
+    edition.resolved.forEach((row, index) => map.set(edition.samples[index], row));
+    return map;
+  };
+  const previousResolved = resolveMap(previous);
+  const nextResolved = resolveMap(next);
   for (const name of [...names].sort()) {
-    const left = cover(previous.samples.filter(row => row.sample.sector === name));
-    const right = cover(next.samples.filter(row => row.sample.sector === name));
+    const left = cover(previous.samples.filter(row => row.sample.sector === name), previousResolved);
+    const right = cover(next.samples.filter(row => row.sample.sector === name), nextResolved);
     const points = [...new Set([...left, ...right].flatMap(row => [row.from, row.to]))].sort((a,b) => a-b);
     let li = 0;
     let ri = 0;

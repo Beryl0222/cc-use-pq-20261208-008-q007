@@ -1,0 +1,76 @@
+[
+  {
+    "kind": "chart",
+    "chart": "ice",
+    "version": 1,
+    "origin": 100,
+    "scale": 10,
+    "parent": null
+  },
+  {
+    "kind": "coords",
+    "chart": "ice",
+    "version": 1,
+    "code": "a",
+    "from": 0,
+    "to": 2
+  },
+  {
+    "kind": "coords",
+    "chart": "ice",
+    "version": 1,
+    "code": "b",
+    "from": 2,
+    "to": 4
+  },
+  {
+    "kind": "begin",
+    "batch": "plate-batch",
+    "district": "north",
+    "observed": "2026-12-08T02:30:00Z",
+    "count": 2,
+    "chart": "ice",
+    "plateVersion": 1
+  },
+  {
+    "kind": "sample",
+    "batch": "plate-batch",
+    "seq": 1,
+    "strip": "band1",
+    "sector": "east",
+    "ref": "a",
+    "state": "clear",
+    "note": "码字引用，提交前换算"
+  },
+  {
+    "kind": "sample",
+    "batch": "plate-batch",
+    "seq": 2,
+    "strip": "band2",
+    "sector": "east",
+    "ref": "b",
+    "state": "drift",
+    "note": "复测见浮冰"
+  },
+  {
+    "kind": "commit",
+    "batch": "plate-batch",
+    "count": 2
+  },
+  {
+    "kind": "chart",
+    "chart": "ice",
+    "version": 2,
+    "origin": 200,
+    "scale": 10,
+    "parent": null
+  },
+  {
+    "kind": "coords",
+    "chart": "ice",
+    "version": 2,
+    "code": "a",
+    "from": 0,
+    "to": 2
+  }
+]

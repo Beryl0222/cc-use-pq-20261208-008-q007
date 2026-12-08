@@ -40,6 +40,23 @@ export function timeline(ledger: Ledger, district: string) {
   return items.map(row => ({ ...summarize(row), samples: row.samples.length }));
 }
 
+// 给出某条已提交观测的换算坐标、原始码字和使用图版，保证出处可查。
+export function trace(ledger: Ledger, batch: string, strip: string) {
+  const edition = ledger.editions.find(row => row.begin.batch === batch);
+  demand(edition, 'batch', 0, '找不到已提交观测批次');
+  const index = edition.samples.findIndex(item => item.sample.strip === strip);
+  demand(index >= 0, 'strip', 0, '找不到已提交条带');
+  const resolved = edition.resolved[index];
+  return {
+    batch, strip,
+    sector: edition.samples[index].sample.sector,
+    state: edition.samples[index].sample.state,
+    range: { from: resolved.from, to: resolved.to },
+    code: resolved.code,
+    plate: resolved.plate,
+  };
+}
+
 export function sourceRange(ledger: Ledger, range: Bytes) {
   const startsBefore = (a: Bytes) => a.from < range.to && a.to > range.from;
   return {

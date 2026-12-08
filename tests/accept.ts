@@ -66,3 +66,67 @@ await scratch(async directory=>{
   assert.equal(JSON.parse(invalid.stderr).issue,'to');
   process.stdout.write('冻结覆盖、收据恢复、交接反馈和原文分片出处均通过实际命令验证\n');
 });
+
+await scratch(async directory=>{
+  const source = join(directory,'plate-events.json');
+  await material(directory,'plate-events.json',
+    JSON.stringify([
+      {kind:'chart',chart:'ice',version:1,origin:100,scale:10,parent:null},
+      {kind:'coords',chart:'ice',version:1,code:'a',from:0,to:2},
+      {kind:'begin',batch:'p1',district:'north',observed:day(8),count:1,chart:'ice',plateVersion:1},
+      {kind:'sample',batch:'p1',seq:1,strip:'band1',sector:'east',ref:'a',state:'clear',note:'码字'},
+      {kind:'commit',batch:'p1',count:1},
+      {kind:'chart',chart:'ice',version:2,origin:200,scale:10,parent:null},
+      {kind:'coords',chart:'ice',version:2,code:'a',from:0,to:2},
+      {kind:'begin',batch:'p2',district:'north',observed:day(9),count:1,chart:'ice',plateVersion:2},
+      {kind:'sample',batch:'p2',seq:1,strip:'band1',sector:'east',ref:'a',state:'clear',note:'同码字新原点'},
+      {kind:'commit',batch:'p2',count:1},
+    ]));
+  const file = join(directory,'plate.ice');
+  assert.equal(cli('encode','--events',source,'--output',file).written > 0,true);
+
+  // 旧批次锁定 v1 原点 100，新批次用 v2 原点 200，相同码字得到不同绝对覆盖。
+  const first = cli('trace','--file',file,'--batch','p1','--strip','band1');
+  const second = cli('trace','--file',file,'--batch','p2','--strip','band1');
+  assert.deepEqual(first.range,{from:100,to:120});
+  assert.deepEqual(first.plate,{chart:'ice',version:1});
+  assert.deepEqual(second.range,{from:200,to:220});
+  assert.deepEqual(second.plate,{chart:'ice',version:2});
+  assert.equal(first.code,'a');
+
+  // 图版登记表标出过期版本，且不同分块宽度复算结果一致。
+  const plates = cli('plates','--file',file,'--chart','ice');
+  assert.deepEqual(plates.plates.map((p:{version:number;superseded:boolean})=>[p.version,p.superseded]),
+    [[1,true],[2,false]]);
+  assert.equal(cli('diagnose','--file',file,'--chunks','1,127,65536').identical,true);
+
+  // 引用先于坐标登记到达、提交前才补齐的批次可正常接收。
+  const late = join(directory,'late-events.json');
+  await material(directory,'late-events.json',
+    JSON.stringify([
+      {kind:'chart',chart:'ice',version:1,origin:100,scale:10,parent:null},
+      {kind:'begin',batch:'late',district:'south',observed:day(8),count:1,chart:'ice',plateVersion:1},
+      {kind:'sample',batch:'late',seq:1,strip:'band1',sector:'east',ref:'z',state:'clear',note:'先引用'},
+      {kind:'coords',chart:'ice',version:1,code:'z',from:5,to:6},
+      {kind:'commit',batch:'late',count:1},
+    ]));
+  const lateFile = join(directory,'late.ice');
+  cli('encode','--events',late,'--output',lateFile);
+  const resolved = cli('trace','--file',lateFile,'--batch','late','--strip','band1');
+  assert.deepEqual(resolved.range,{from:150,to:160});
+
+  // 提交时仍未解释的引用必须整批退回（退出码 2）。
+  const bad = join(directory,'bad-events.json');
+  await material(directory,'bad-events.json',
+    JSON.stringify([
+      {kind:'chart',chart:'ice',version:1,origin:100,scale:10,parent:null},
+      {kind:'begin',batch:'bad',district:'south',observed:day(8),count:1,chart:'ice',plateVersion:1},
+      {kind:'sample',batch:'bad',seq:1,strip:'band1',sector:'east',ref:'nope',state:'clear',note:'缺登记'},
+      {kind:'commit',batch:'bad',count:1},
+    ]));
+  const badFile = join(directory,'bad.ice');
+  const rejected = spawnSync(process.execPath,[program,'encode','--events',bad,'--output',badFile],{encoding:'utf8'});
+  assert.equal(rejected.status,2);
+  assert.equal(JSON.parse(rejected.stderr).issue,'unresolved-reference');
+  process.stdout.write('带版本图版、码字换算、出处追溯和整批退回均通过实际命令验证\n');
+});

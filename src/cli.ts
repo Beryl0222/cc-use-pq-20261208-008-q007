@@ -6,7 +6,7 @@ import { diagnose } from './view/diagnose.js';
 import { certify, readCertificate, scopeFor, verifyCertificate } from './replay/certificate.js';
 import { demand, integer, key } from './protocol/events.js';
 import { changes, explain, summarize } from './view/coverage.js';
-import { editionFor, payloadEvidence, sourceRange, timeline } from './view/audit.js';
+import { editionFor, payloadEvidence, sourceRange, timeline, trace } from './view/audit.js';
 import { parseCursor, scanFile } from './replay/checkpoint.js';
 import { json, readObject, writeExclusive, writeJson } from './replay/output.js';
 import { encodeEvents, validateChunkSize } from './run/encode.js';
@@ -27,6 +27,8 @@ const commands = {
   verify: ['file','proof','chunk'],
   diagnose: ['file','chunks','layout'],
   receipts: ['file','after','limit','district','outcome','chunk'],
+  plates: ['file','chunk','chart'],
+  trace: ['file','batch','strip','chunk'],
 } as const;
 
 type Command = keyof typeof commands;
@@ -123,6 +125,15 @@ async function execute(command: Command, options: Options): Promise<unknown> {
   }
   const parsed = await scanFile(file,{chunk,salvage:false});
   const ledger = parsed.ledger;
+  if (command === 'plates') {
+    const plates = ledger.plates.list();
+    return {
+      plates: options.has('chart') ? plates.filter(row => row.chart === options.id('chart')) : plates,
+      sourceThrough: ledger.offset,
+      chain: ledger.fingerprint,
+    };
+  }
+  if (command === 'trace') return trace(ledger, options.id('batch'), options.id('strip'));
   if (command === 'receipts') return listReceipts(ledger,{
     after:options.has('after') ? options.index('after',0) : 0,
     limit:options.has('limit') ? options.index('limit',1) : 25,

@@ -124,7 +124,7 @@ test('格式正确的 JSON 也必须符合观测协议', () => {
     [{...original,extra:true},'fields'],
     [{...original,seq:'1'},'seq'],
     [{...original,state:'pending'},'state'],
-    [{kind:'begin',batch:'a',district:'ice',observed:'2026-02-30T00:00:00Z',count:0},'observed'],
+    [{kind:'begin',batch:'a',district:'ice',observed:'2026-02-30T00:00:00Z',count:0,chart:null,plateVersion:null},'observed'],
     [{kind:'notice',batch:'a'},'kind'],
   ];
   for (const [row,expected] of inputs) {

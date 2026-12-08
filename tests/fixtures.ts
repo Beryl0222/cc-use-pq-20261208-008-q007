@@ -2,17 +2,38 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Begin, End, Event, Sample } from '../src/protocol/events.js';
+import type { Begin, Chart, Coords, End, Event, Sample } from '../src/protocol/events.js';
 import { serialize } from '../src/run/encode.js';
 
 export const day = (number: number) => '2026-12-' + String(number).padStart(2, '0') + 'T02:30:00Z';
 
-export function begin(batch = 'intake', count = 3, observed = day(8), district = 'north'): Begin {
-  return {kind:'begin',batch,district,observed,count};
+export function begin(batch = 'intake', count = 3, observed = day(8), district = 'north',
+  chart: string | null = null, plateVersion: number | null = null): Begin {
+  return {kind:'begin',batch,district,observed,count,chart,plateVersion};
+}
+
+export function chart(chartId: string, version: number, origin: number, scale: number,
+  parent: string | null = null): Chart {
+  return {kind:'chart',chart:chartId,version,origin,scale,parent};
+}
+
+export function coords(chartId: string, version: number, code: string, from: number, to: number): Coords {
+  return {kind:'coords',chart:chartId,version,code,from,to};
 }
 
 export function sample(batch: string, seq: number, changes: Partial<Sample> = {}): Sample {
   return {kind:'sample',batch,seq,strip:'band'+seq,sector:'east',from:0,to:10,state:'clear',note:'海冰观测 🧊',...changes};
+}
+
+// 码字引用样本：不带绝对坐标，提交时按批次图版换算。
+export function coded(batch: string, seq: number, ref: string, changes: Partial<Sample> = {}): Sample {
+  return {kind:'sample',batch,seq,strip:'band'+seq,sector:'east',ref,state:'clear',note:'海冰观测 🧊',...changes};
+}
+
+// 绑定图版的批次开头。
+export function plateBegin(batch: string, chartId: string, plateVersion: number, count: number,
+  observed = day(8), district = 'north'): Begin {
+  return {kind:'begin',batch,district,observed,count,chart:chartId,plateVersion:plateVersion};
 }
 
 export function end(batch: string, count: number, kind: End['kind'] = 'commit'): End {
